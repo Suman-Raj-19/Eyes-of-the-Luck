@@ -436,7 +436,7 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       '',
       '# Color ASCII Eyes Configuration',
       'IMAGE_PATH = "assets/eyes.png"',
-      'RAMP = " .:-=+*#%@"',
+      'RAMP = " .\':,;i!t+?*%#@"',
       'COLS = 152',
       'INTRO = 5.0',
       'SEED = 7',
@@ -661,20 +661,27 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
 
           const spark = prog < 1 ? Math.exp(-Math.pow((progEased * 1.18 - order[i] - 0.06) / 0.045, 2)) : 0;
           const wave = 1 + 0.04 * Math.sin(t * 1.7 + c * 0.09 - r * 0.14);
-          const twinkle = lum[i] > 218 ? 1 + 0.1 * Math.sin(t * 4.5 + c * 0.7) : 1;
+          const twinkle = lum[i] > 224 ? 1 + 0.08 * Math.sin(t * 4.5 + c * 0.7) : 1;
           const gain = wave * twinkle * blinkMap;
 
           const base = i * 3;
-          const rr = Math.min(255, rgb[base] * gain + spark * 96) | 0;
-          const gg = Math.min(255, rgb[base + 1] * gain + spark * 86) | 0;
-          const bb = Math.min(255, rgb[base + 2] * gain + spark * 78) | 0;
+          const rr = Math.min(232, rgb[base] * gain + spark * 55) | 0;
+          const gg = Math.min(232, rgb[base + 1] * gain + spark * 45) | 0;
+          const bb = Math.min(232, rgb[base + 2] * gain + spark * 38) | 0;
+
+          // Subtle per-cell background halo bridges character gaps smoothly
+          const cellX = ox + c * cellW;
+          const bgAlpha = 0.28 * a;
+          ctx.globalAlpha = bgAlpha;
+          ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+          ctx.fillRect(cellX, py, cellW + 0.6, cellH + 0.6);
 
           const ch = ramp[idx[i]];
           if (ch === ' ') continue;
 
-          ctx.globalAlpha = Math.min(1, a + spark * 0.15);
+          ctx.globalAlpha = Math.min(1, a + spark * 0.12);
           ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
-          ctx.fillText(ch, ox + c * cellW, py);
+          ctx.fillText(ch, cellX, py);
         }
       }
       ctx.globalAlpha = 1;
@@ -729,24 +736,31 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
         const px = octx.getImageData(0, 0, cols, rows).data;
 
         const lums = new Float32Array(cols * rows);
+        const bal = new Float32Array(cols * rows * 3);
         for (let i = 0; i < cols * rows; i++) {
-          lums[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+          const r0 = px[i * 4], g0 = px[i * 4 + 1], b0 = px[i * 4 + 2];
+          const lr = 0.299 * r0 + 0.587 * g0 + 0.114 * b0;
+          const hiM = Math.max(0, Math.min(1, (lr - 135) / 65));
+          const k = 1 - 0.16 * hiM;
+          const br = r0 * k * 1.04, bg = g0 * k * 0.96, bb = b0 * k * 0.88;
+          bal[i * 3] = br; bal[i * 3 + 1] = bg; bal[i * 3 + 2] = bb;
+          lums[i] = 0.299 * br + 0.587 * bg + 0.114 * bb;
         }
         const sorted = Array.from(lums).sort((a, b) => a - b);
         const lo = sorted[Math.floor(sorted.length * 0.015)];
-        const hi = sorted[Math.floor(sorted.length * 0.985)];
+        const hi = sorted[Math.floor(sorted.length * 0.995)];
         const span = Math.max(hi - lo, 1);
 
         const idx = [], rgb = [], lumOut = [];
         const rampLen = DATA.ramp.length;
         for (let i = 0; i < cols * rows; i++) {
           const ln = Math.max(0, Math.min(1, (lums[i] - lo) / span));
-          const dens = Math.max(0, Math.min(1, 0.22 + 0.78 * Math.pow(ln, 0.85)));
+          const dens = Math.max(0, Math.min(1, 0.08 + 0.80 * Math.pow(ln, 1.05)));
           idx.push(Math.min(rampLen - 1, Math.round(dens * (rampLen - 1))));
           rgb.push(
-            Math.min(255, Math.round(Math.pow(px[i * 4] / 255, 0.84) * 255 * 1.22 + 8)),
-            Math.min(255, Math.round(Math.pow(px[i * 4 + 1] / 255, 0.84) * 255 * 1.22 + 8)),
-            Math.min(255, Math.round(Math.pow(px[i * 4 + 2] / 255, 0.84) * 255 * 1.22 + 8))
+            Math.min(215, Math.round(bal[i * 3] * 1.08 + 3)),
+            Math.min(215, Math.round(bal[i * 3 + 1] * 1.08 + 3)),
+            Math.min(215, Math.round(bal[i * 3 + 2] * 1.08 + 3))
           );
           lumOut.push(Math.round(ln * 255));
         }

@@ -37,8 +37,9 @@ from PIL import Image, ImageDraw, ImageFont
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
-RAMP = " .:-=+*#%@"
+RAMP = " .':,;i!t+?*%#@"
 BG_CANVAS = np.array([5, 5, 16], dtype=np.float32)       # Deep navy-black
+BG_TINT = 0.28                                          # Soft cell halo (eliminates harsh gaps)
 BG_FRAME = (13, 13, 18)                                 # Outer shell bg
 WIN_BG = (10, 10, 16)                                   # macOS window interior
 WIN_BAR = (28, 28, 36)                                  # macOS title bar
@@ -82,7 +83,7 @@ from PIL import Image, ImageFont
 
 # Color ASCII Eyes Configuration
 IMAGE_PATH = "assets/eyes.png"
-RAMP = " .:-=+*#%@"
+RAMP = " .':,;i!t+?*%#@"
 COLS = 152
 INTRO = 5.0
 SEED = 7
@@ -173,8 +174,8 @@ def build_glyph_atlas(font: ImageFont.FreeTypeFont, font_size: int) -> Tuple[np.
         d.text((0, y_off), ch, font=font, fill=255)
         atlas[i] = np.array(tile, dtype=np.float32) / 255.0
 
-    # Punchier glyph opacity so ASCII strokes feel luminous & silky like the Reel
-    atlas = np.power(np.clip(atlas * 1.38, 0.0, 1.0), 0.72)
+    # Balanced glyph stroke opacity (silky, never chunky white blocks)
+    atlas = np.power(np.clip(atlas * 1.18, 0.0, 1.0), 0.86)
     return atlas, cell_w, cell_h
 
 
@@ -204,26 +205,31 @@ def build_ascii_grid(
     small = img.resize((cols, rows), Image.Resampling.LANCZOS)
     rgb = np.array(small, dtype=np.float32)
 
-    lum = (
+    # Gentle highlight rolloff so forehead / nose bridge stay warm golden-peach
+    # instead of clipping into a harsh flat white patch of solid glyphs
+    lum_raw = (
         0.299 * rgb[..., 0]
         + 0.587 * rgb[..., 1]
         + 0.114 * rgb[..., 2]
     )
+    hi_mask = np.clip((lum_raw - 135.0) / 65.0, 0.0, 1.0)
+    balanced = rgb * (1.0 - 0.16 * hi_mask[..., None])
+
+    # Slight warm color balance matching the Reel aesthetic
+    balanced[..., 0] *= 1.04
+    balanced[..., 1] *= 0.96
+    balanced[..., 2] *= 0.88
+
+    lum = 0.299 * balanced[..., 0] + 0.587 * balanced[..., 1] + 0.114 * balanced[..., 2]
     lo = float(np.percentile(lum, 1.5))
-    hi = float(np.percentile(lum, 98.5))
+    hi = float(np.percentile(lum, 99.5))
     lum_n = np.clip((lum - lo) / max(hi - lo, 1.0), 0.0, 1.0)
 
-    # Lift mid-tones cleanly so skin, mole, brow edges, & eye catchlights pop sharply
-    density = np.clip(0.22 + 0.78 * np.power(lum_n, 0.85), 0.0, 1.0)
+    # Smooth tonal density across skin (varied airy glyphs instead of flat white block)
+    density = np.clip(0.08 + 0.80 * np.power(lum_n, 1.05), 0.0, 1.0)
     idx = np.clip(np.round(density * (len(RAMP) - 1)).astype(np.int32), 0, len(RAMP) - 1)
 
-    # Compensate for dark gaps between monospace strokes so full-color image glows naturally
-    rgb_norm = np.clip(rgb / 255.0, 0.0, 1.0)
-    rgb_boost = np.power(rgb_norm, 0.84) * 255.0 * 1.22 + 8.0
-    # Keep eye catchlights bright luminous white-ish
-    catch_mask = lum_n > 0.90
-    rgb_boost[catch_mask] = np.clip(rgb_boost[catch_mask] * 1.15 + 22.0, 0.0, 255.0)
-    rgb_boost = np.clip(rgb_boost, 0.0, 255.0)
+    rgb_boost = np.clip(balanced * 1.08 + 3.0, 0.0, 215.0)
 
     rng = np.random.default_rng(SEED)
     order = rng.random((rows, cols)).astype(np.float32)
@@ -279,20 +285,23 @@ def render_ascii_panel(
         blink_map = 1.0
 
     # Combine color & alpha
-    # Soft warm/cool shimmer on arriving characters
-    spark_rgb = np.array([255.0, 232.0, 210.0], dtype=np.float32)
+    # Soft warm shimmer on arriving characters (never harsh white flash)
+    spark_rgb = np.array([230.0, 190.0, 160.0], dtype=np.float32)
     cell_rgb = rgb * (wave * twinkle * blink_map)[..., None]
-    cell_rgb = cell_rgb + spark[..., None] * spark_rgb * 0.38
-    cell_rgb = np.clip(cell_rgb, 0.0, 255.0)
-    cell_alpha = np.clip(alpha + spark * 0.15, 0.0, 1.0)
+    cell_rgb = cell_rgb + spark[..., None] * spark_rgb * 0.24
+    cell_rgb = np.clip(cell_rgb, 0.0, 232.0)
+    cell_alpha = np.clip(alpha + spark * 0.12, 0.0, 1.0)
 
     # Vectorized glyph lookup: (rows, cols, cell_h, cell_w)
     glyphs = atlas[idx] * cell_alpha[:, :, None, None]
     # Transpose to (rows, cell_h, cols, cell_w) -> (grid_h, grid_w)
     mask = glyphs.transpose(0, 2, 1, 3).reshape(grid_h, grid_w, 1)
     color_grid = np.repeat(np.repeat(cell_rgb, cell_h, axis=0), cell_w, axis=1)
+    alpha_grid = np.repeat(np.repeat(cell_alpha, cell_h, axis=0), cell_w, axis=1)[..., None]
 
-    rendered = BG_CANVAS * (1.0 - mask) + color_grid * mask
+    # Subtle per-cell background tint bridges gaps smoothly without white clipping
+    cell_bg = BG_CANVAS * (1.0 - BG_TINT * alpha_grid) + color_grid * (BG_TINT * alpha_grid)
+    rendered = cell_bg * (1.0 - mask) + color_grid * mask
     rendered_u8 = np.clip(rendered, 0, 255).astype(np.uint8)
 
     # Letterbox into panel (preserves exact aspect ratio, zero distortion/crop)
