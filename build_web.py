@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Embeds assets/eyes_ascii.json into a standalone, zero-dependency,
-fully responsive index.html that works identically on:
-  - Mobile phones (9:16 top/bottom Reel split-screen, no crop)
-  - Laptops & desktops (16:9 side-by-side widescreen, crisp HiDPI)
-  - Local file:// double-click, WhatsApp/Telegram share, and GitHub Pages.
+Bundles assets/eyes_ascii.json (dual-frame open + closed eyes) into a
+standalone, zero-dependency, responsive index.html with:
+  - Mobile 9:16 top/bottom split-screen & Laptop 16:9 side-by-side layout
+  - Real closed -> open -> double-blink animation + "Eyes of the Luck" caption
+  - Live Theme Switcher (Golden / Mono / Rose / Cyan)
+  - Blink Now, Download PNG, Replay, Split Toggle, Play/Pause, Upload, Fullscreen
 """
 
 import json
@@ -19,7 +20,7 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Her Eyes (Color) — ASCII</title>
+  <title>Eyes of the Luck — Color ASCII</title>
   <style>
     :root {
       --bg-outer: #0b0b10;
@@ -31,18 +32,14 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       --vsc-tab: #252526;
       --vsc-status: #007acc;
       --text-muted: #9ca3b8;
-      --gap: clamp(10px, 1.4vw, 20px);
-      --pad: clamp(10px, 1.6vw, 24px);
+      --gap: clamp(10px, 1.4vw, 18px);
+      --pad: clamp(8px, 1.4vw, 22px);
       --radius: 14px;
       --mono: "Menlo", "Consolas", "SFMono-Regular", "DejaVu Sans Mono", "Courier New", monospace;
       --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
     html, body {
       width: 100%;
@@ -64,41 +61,29 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       flex-direction: column;
     }
 
-    /* Responsive container:
-       - Mobile / portrait -> stacked top/bottom (exact Instagram Reel split-screen)
-       - Laptop / landscape -> side-by-side widescreen */
     .stage {
       flex: 1;
       min-height: 0;
       width: 100%;
       display: grid;
       grid-template-columns: 1fr;
-      grid-template-rows: minmax(0, 1.08fr) minmax(0, 0.92fr);
+      grid-template-rows: minmax(0, 1.12fr) minmax(0, 0.88fr);
       gap: var(--gap);
     }
 
     @media (min-width: 860px) and (min-aspect-ratio: 11/10) {
       .stage {
-        grid-template-columns: minmax(0, 1.32fr) minmax(0, 0.95fr);
+        grid-template-columns: minmax(0, 1.32fr) minmax(0, 0.96fr);
         grid-template-rows: 1fr;
       }
     }
 
-    .stage.eyes-only {
-      grid-template-columns: 1fr;
-      grid-template-rows: 1fr;
-    }
+    .stage.eyes-only { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+    .stage.eyes-only .vscode-win { display: none; }
 
-    .stage.eyes-only .vscode-win {
-      display: none;
-    }
-
-    /* macOS ASCII Window */
     .mac-win {
-      min-height: 0;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
+      min-height: 0; min-width: 0;
+      display: flex; flex-direction: column;
       background: var(--win-bg);
       border: 1px solid var(--win-border);
       border-radius: var(--radius);
@@ -107,8 +92,7 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
     }
 
     .mac-bar {
-      height: 36px;
-      flex-shrink: 0;
+      height: 36px; flex-shrink: 0;
       background: var(--win-bar);
       border-bottom: 1px solid var(--win-border);
       display: grid;
@@ -118,36 +102,21 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       gap: 8px;
     }
 
-    .dots {
-      display: flex;
-      gap: 7px;
-      align-items: center;
-    }
-
-    .dot {
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-    }
+    .dots { display: flex; gap: 7px; align-items: center; }
+    .dot { width: 11px; height: 11px; border-radius: 50%; }
     .dot.red { background: #ff5f57; }
     .dot.yellow { background: #febc2e; }
     .dot.green { background: #28c840; }
 
     .mac-title {
       text-align: center;
-      font-size: clamp(11px, 1.1vw, 13px);
+      font-size: clamp(11px, 1.05vw, 13px);
       color: var(--text-muted);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       user-select: none;
     }
 
-    .controls {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
+    .controls { display: flex; align-items: center; gap: 4px; }
 
     .btn {
       appearance: none;
@@ -156,47 +125,77 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       color: #d6dae6;
       font-family: var(--ui);
       font-size: 11px;
-      padding: 3px 8px;
+      padding: 3px 7px;
       border-radius: 6px;
       cursor: pointer;
       transition: background 0.15s ease, border-color 0.15s ease;
       white-space: nowrap;
     }
+    .btn:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.28); }
+    .btn.active { background: rgba(214, 174, 146, 0.22); border-color: rgba(214, 174, 146, 0.55); color: #ffe7d6; }
 
-    .btn:hover {
-      background: rgba(255, 255, 255, 0.13);
-      border-color: rgba(255, 255, 255, 0.25);
-    }
-
-    @media (max-width: 520px) {
+    @media (max-width: 600px) {
       .btn .lbl-full { display: none; }
-      .btn { padding: 3px 6px; font-size: 11px; }
+      .btn { padding: 3px 6px; }
+      .mac-title { font-size: 10.5px; }
     }
 
     .canvas-wrap {
-      flex: 1;
-      min-height: 0;
-      min-width: 0;
+      flex: 1; min-height: 0; min-width: 0;
       position: relative;
       background: var(--win-bg);
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      display: flex; align-items: center; justify-content: center;
       overflow: hidden;
     }
 
-    canvas#asciiCanvas {
-      width: 100%;
-      height: 100%;
-      display: block;
+    canvas#asciiCanvas { width: 100%; height: 100%; display: block; }
+
+    /* Subtle floating theme pills inside bottom edge of ASCII window */
+    .theme-bar {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 4px;
+      padding: 4px 6px;
+      border-radius: 999px;
+      background: rgba(14, 14, 22, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      opacity: 0.72;
+      transition: opacity 0.2s ease;
+      z-index: 3;
+    }
+    .theme-bar:hover { opacity: 1; }
+
+    .t-pill {
+      border: none;
+      background: transparent;
+      color: #a9b0c2;
+      font-size: 10.5px;
+      font-family: var(--ui);
+      padding: 3px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .t-pill.active {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+    }
+
+    @media (max-width: 520px) {
+      .theme-bar { bottom: 6px; padding: 3px 4px; }
+      .t-pill { font-size: 9.8px; padding: 2px 7px; }
     }
 
     /* VS Code Panel */
     .vscode-win {
-      min-height: 0;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
+      min-height: 0; min-width: 0;
+      display: flex; flex-direction: column;
       background: var(--vsc-bg);
       border: 1px solid #34343c;
       border-radius: var(--radius);
@@ -205,73 +204,40 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
     }
 
     .vsc-titlebar {
-      height: 28px;
-      flex-shrink: 0;
+      height: 28px; flex-shrink: 0;
       background: var(--vsc-title);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 11px;
-      color: #c6c6cc;
-      user-select: none;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; color: #c6c6cc; user-select: none;
     }
 
-    .vsc-body {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-    }
+    .vsc-body { flex: 1; min-height: 0; display: flex; }
 
     .vsc-activity {
-      width: 34px;
-      flex-shrink: 0;
+      width: 34px; flex-shrink: 0;
       background: #252529;
       border-right: 1px solid #2e2e34;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding-top: 10px;
-      gap: 16px;
+      display: flex; flex-direction: column; align-items: center;
+      padding-top: 10px; gap: 16px;
     }
-
-    @media (max-width: 520px) {
-      .vsc-activity { width: 26px; gap: 12px; }
-    }
+    @media (max-width: 520px) { .vsc-activity { width: 26px; gap: 12px; } }
 
     .act-icon {
-      width: 14px;
-      height: 14px;
+      width: 14px; height: 14px;
       border: 1.5px solid #6f7380;
-      border-radius: 2px;
-      position: relative;
+      border-radius: 2px; position: relative;
     }
-    .act-icon.active {
-      border-color: #e6e6eb;
-    }
+    .act-icon.active { border-color: #e6e6eb; }
     .act-icon.active::before {
-      content: "";
-      position: absolute;
-      left: -10px;
-      top: -4px;
-      bottom: -4px;
-      width: 2px;
-      background: #007acc;
+      content: ""; position: absolute; left: -10px; top: -4px; bottom: -4px;
+      width: 2px; background: #007acc;
     }
 
-    .vsc-main {
-      flex: 1;
-      min-width: 0;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-    }
+    .vsc-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 
     .vsc-tabs {
-      height: 30px;
-      flex-shrink: 0;
+      height: 30px; flex-shrink: 0;
       background: var(--vsc-tab);
-      display: flex;
-      align-items: stretch;
+      display: flex; align-items: stretch;
       border-bottom: 1px solid #1b1b1d;
     }
 
@@ -279,77 +245,30 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       background: var(--vsc-bg);
       border-top: 2px solid #007acc;
       padding: 0 14px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 12px;
-      color: #e6e6ec;
-      user-select: none;
+      display: flex; align-items: center; gap: 8px;
+      font-size: 12px; color: #e6e6ec; user-select: none;
     }
 
-    .vsc-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #c8c8cf;
-    }
+    .vsc-dot { width: 6px; height: 6px; border-radius: 50%; background: #c8c8cf; }
 
     .vsc-editor {
-      flex: 1;
-      min-height: 0;
+      flex: 1; min-height: 0;
       overflow-y: auto;
       padding: 8px 10px 16px 0;
       font-family: var(--mono);
-      font-size: clamp(10.5px, 1.05vw, 13.5px);
-      line-height: 1.5;
-      color: #d4d4d4;
-      scrollbar-width: thin;
-      scrollbar-color: #4f4f56 transparent;
+      font-size: clamp(10.5px, 1.02vw, 13px);
+      line-height: 1.5; color: #d4d4d4;
+      scrollbar-width: thin; scrollbar-color: #4f4f56 transparent;
     }
+    @media (max-width: 520px) { .vsc-editor { font-size: 10px; line-height: 1.42; } }
 
-    @media (max-width: 520px) {
-      .vsc-editor {
-        font-size: 10.2px;
-        line-height: 1.42;
-      }
-    }
-
-    .code-line {
-      display: flex;
-      min-height: 1.45em;
-      white-space: pre;
-      padding-right: 10px;
-    }
-
-    .code-line.active {
-      background: rgba(255, 255, 255, 0.045);
-    }
-
-    .ln {
-      width: 34px;
-      flex-shrink: 0;
-      text-align: right;
-      padding-right: 10px;
-      color: #6e7681;
-      user-select: none;
-    }
-
-    .code-line.active .ln {
-      color: #c8cdd6;
-    }
-
-    .caret {
-      display: inline-block;
-      width: 1.5px;
-      height: 1.15em;
-      background: #f0f0f5;
-      vertical-align: -2px;
-      margin-left: 1px;
-    }
-
+    .code-line { display: flex; min-height: 1.45em; white-space: pre; padding-right: 10px; }
+    .code-line.active { background: rgba(255, 255, 255, 0.045); }
+    .ln { width: 32px; flex-shrink: 0; text-align: right; padding-right: 10px; color: #6e7681; user-select: none; }
+    .code-line.active .ln { color: #c8cdd6; }
+    .caret { display: inline-block; width: 1.5px; height: 1.15em; background: #f0f0f5; vertical-align: -2px; margin-left: 1px; }
     .caret.off { opacity: 0; }
 
-    /* Syntax highlight tokens */
     .tk-kw { color: #c586c0; }
     .tk-def { color: #569cd6; }
     .tk-fn { color: #dcdcaa; }
@@ -361,15 +280,11 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
     .tk-var { color: #9cdcfe; }
 
     .vsc-status {
-      height: 22px;
-      flex-shrink: 0;
+      height: 22px; flex-shrink: 0;
       background: var(--vsc-status);
-      color: #f4f7ff;
-      font-size: 11px;
+      color: #f4f7ff; font-size: 11px;
       padding: 0 12px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
+      display: flex; align-items: center; justify-content: space-between;
       user-select: none;
     }
 
@@ -385,18 +300,26 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
           <span class="dot yellow"></span>
           <span class="dot green"></span>
         </div>
-        <div class="mac-title" id="winTitle">her eyes (color) — ascii</div>
+        <div class="mac-title" id="winTitle">Eyes of the Luck — color ascii</div>
         <div class="controls">
-          <button class="btn" id="replayBtn" title="Replay animation">↻<span class="lbl-full"> Replay</span></button>
-          <button class="btn" id="layoutBtn" title="Toggle split screen / full eyes">▣<span class="lbl-full"> Split</span></button>
+          <button class="btn" id="blinkBtn" title="Blink eyes now">◉<span class="lbl-full"> Blink</span></button>
+          <button class="btn" id="replayBtn" title="Replay animation">↻</button>
+          <button class="btn" id="saveBtn" title="Download PNG wallpaper">↓<span class="lbl-full"> PNG</span></button>
+          <button class="btn" id="layoutBtn" title="Toggle split screen / full eyes">▣</button>
           <button class="btn" id="pauseBtn" title="Play / Pause">⏸</button>
-          <button class="btn" id="uploadBtn" title="Try another eye photo">＋<span class="lbl-full"> Photo</span></button>
+          <button class="btn" id="uploadBtn" title="Try another eye photo">＋</button>
           <button class="btn" id="fsBtn" title="Fullscreen">⛶</button>
           <input type="file" id="fileInput" accept="image/*" />
         </div>
       </header>
       <div class="canvas-wrap" id="canvasWrap">
         <canvas id="asciiCanvas"></canvas>
+        <div class="theme-bar" role="group" aria-label="Color themes">
+          <button class="t-pill active" data-theme="golden">Golden</button>
+          <button class="t-pill" data-theme="mono">Mono</button>
+          <button class="t-pill" data-theme="rose">Rose</button>
+          <button class="t-pill" data-theme="cyan">Cyan</button>
+        </div>
       </div>
     </section>
 
@@ -427,63 +350,57 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
   </main>
 
   <script>
-    // Embedded pre-computed color ASCII data (works offline, on file://, mobile, & GitHub Pages)
     let DATA = __ASCII_DATA_JSON__;
 
     const SHOWCASE_LINES = [
       'import numpy as np',
-      'from PIL import Image, ImageFont',
+      'from PIL import Image',
       '',
-      '# Color ASCII Eyes Configuration',
-      'IMAGE_PATH = "assets/eyes.png"',
+      '# Eyes of the Luck — Color ASCII Config',
+      'OPEN_PATH = "assets/eyes.png"',
+      'CLOSED_PATH = "assets/eyes_closed.png"',
       'RAMP = " .\':,;i!t+?*%#@"',
-      'COLS = 152',
-      'INTRO = 5.0',
+      'COLS = 188',
+      'INTRO = 4.2',
       'SEED = 7',
-      'BG = (5, 5, 16)',
+      'BG_TINT = 0.28',
       '',
-      'def auto_crop(img, threshold=12):',
-      '    """Trim dark letterbox bars around eyes."""',
-      '    gray = np.array(img.convert("L"))',
-      '    ys, xs = np.where(gray > threshold)',
-      '    if len(ys) == 0:',
-      '        return img',
-      '    return img.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))',
-      '',
-      'def build_ascii_grid(img, cols=COLS, char_ratio=0.58):',
-      '    """Downsample eye crop into color RGB + ASCII ramp."""',
-      '    w, h = img.size',
-      '    rows = max(14, int(cols * (h / w) * char_ratio))',
-      '    small = img.resize((cols, rows), Image.Resampling.LANCZOS)',
-      '    rgb = np.array(small, dtype=np.float32)',
+      'def balance_skin(rgb):',
+      '    # Soft highlight rolloff keeps warm tones silky',
       '    lum = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]',
-      '    lo, hi = np.percentile(lum, 1.5), np.percentile(lum, 98.5)',
-      '    norm = np.clip((lum - lo) / max(hi - lo, 1.0), 0.0, 1.0)',
-      '    idx = np.clip((norm * (len(RAMP) - 1)).astype(np.int32), 0, len(RAMP) - 1)',
-      '    return rgb, idx, norm',
+      '    hi = np.clip((lum - 135.0) / 65.0, 0.0, 1.0)',
+      '    bal = rgb * (1.0 - 0.16 * hi[..., None])',
+      '    bal[..., 0] *= 1.04',
+      '    bal[..., 1] *= 0.96',
+      '    bal[..., 2] *= 0.88',
+      '    return bal',
       '',
-      'def make_reveal_order(rows, cols, seed=SEED):',
-      '    """Seeded random cell-by-cell pop-in schedule."""',
-      '    rng = np.random.default_rng(seed)',
-      '    return rng.random((rows, cols))',
+      'def eye_openness(t):',
+      '    # Smooth closed -> open -> double-blink curve',
+      '    if t < 4.3:',
+      '        return 0.0  # Softly closed during reveal',
+      '    if t < 5.4:',
+      '        p = (t - 4.3) / 1.1',
+      '        return p * p * (3.0 - 2.0 * p)',
+      '    b1 = np.exp(-((t - 8.0) / 0.14) ** 2)',
+      '    b2 = np.exp(-((t - 10.8) / 0.14) ** 2)',
+      '    return float(np.clip(1.0 - max(b1, b2), 0.0, 1.0))',
       '',
-      'def render_frame(rgb, idx, order, t, intro=INTRO):',
-      '    """Full-color RGB ASCII frame with reveal + blink pulse."""',
-      '    prog = min(1.0, t / intro)',
-      '    alpha = np.clip((prog * 1.18 - order) / 0.16, 0.0, 1.0)',
-      '    pulse = 1.0 + 0.04 * np.sin(t * 1.7)',
-      '    blink = 1.0 - 0.78 * np.exp(-((t - 8.4) / 0.17) ** 2)',
-      '    return np.clip(rgb * pulse * blink, 0, 255), idx, alpha',
+      'def blend_eyes(open_rgb, closed_rgb, openness):',
+      '    return closed_rgb + (open_rgb - closed_rgb) * openness',
+      '',
+      'def render_ascii(img_open, img_closed, t):',
+      '    op = eye_openness(t)',
+      '    frame = blend_eyes(img_open, img_closed, op)',
+      '    prog = min(1.0, t / INTRO)',
+      '    alpha = np.clip((prog * 1.18 - order) / 0.16, 0, 1)',
+      '    return frame, alpha  # -> Eyes of the Luck',
       '',
       'if __name__ == "__main__":',
-      '    eyes = auto_crop(Image.open(IMAGE_PATH).convert("RGB"))',
-      '    rgb, idx, norm = build_ascii_grid(eyes)',
-      '    order = make_reveal_order(*idx.shape)',
-      '    print("ASCII grid ready:", idx.shape)',
-      '    # Playing: her eyes in color...'
+      '    print("Rendering Eyes of the Luck...")',
+      '    # Mobile 9:16 + Laptop 16:9 (no audio)'
     ];
 
-    // Seeded PRNG (matches np.random.default_rng(7) spirit)
     function mulberry32(a) {
       return function () {
         let t = (a += 0x6d2b79f5);
@@ -502,22 +419,29 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
     }
     initOrder();
 
-    // Syntax highlighter for live typing panel
+    // Theme transforms
+    let activeTheme = 'golden';
+    function applyTheme(r, g, b) {
+      if (activeTheme === 'golden') return [r, g, b];
+      const l = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (activeTheme === 'mono') return [l * 1.06, l * 1.01, l * 0.96];
+      if (activeTheme === 'rose') return [l * 1.24 + 8, l * 0.80, l * 0.88 + 6];
+      if (activeTheme === 'cyan') return [l * 0.58, l * 1.06 + 4, l * 1.24 + 10];
+      return [r, g, b];
+    }
+
+    // Syntax highlighter
     const KEYWORDS = new Set(['import', 'from', 'return', 'if', 'else', 'elif', 'for', 'in', 'as']);
     const DEFS = new Set(['def', 'class', 'True', 'False', 'None', 'and', 'or', 'not']);
-    const BUILTINS = new Set(['np', 'Image', 'ImageFont', 'max', 'min', 'len', 'int', 'float', 'print']);
-    const TOKEN_RE = /(#.*$)|("""[\s\S]*?"""|"[^"]*"|'[^']*')|(\b\d+(?:\.\d+)?\b)|(\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
+    const BUILTINS = new Set(['np', 'Image', 'max', 'min', 'float', 'print']);
+    const TOKEN_RE = /(#.*$)|("[^"]*"|'[^']*')|(\b\d+(?:\.\d+)?\b)|(\b[A-Za-z_][A-Za-z0-9_]*\b)/g;
 
-    function esc(s) {
-      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
+    function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
     function highlightSlice(line, limit) {
       const text = line.slice(0, limit);
-      let out = '';
-      let pos = 0;
+      let out = '', pos = 0, m;
       TOKEN_RE.lastIndex = 0;
-      let m;
       while ((m = TOKEN_RE.exec(text)) !== null) {
         if (m.index > pos) out += esc(text.slice(pos, m.index));
         const tok = m[0];
@@ -539,8 +463,7 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
     const totalCodeChars = SHOWCASE_LINES.reduce((s, l) => s + l.length + 1, 0);
     const codeEditor = document.getElementById('codeEditor');
     const statusPos = document.getElementById('statusPos');
-    let lastCharsShown = -1;
-    let lastCaretBlink = -1;
+    let lastCharsShown = -1, lastCaretBlink = -1;
 
     function updateCodeTyping(t, typingEnd) {
       const prog = Math.min(1, Math.max(0, t / typingEnd));
@@ -550,22 +473,17 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       lastCharsShown = chars;
       lastCaretBlink = blink;
 
-      let rem = chars;
-      let curLine = 0;
-      let curCol = 0;
+      let rem = chars, curLine = 0, curCol = 0;
       const htmlParts = [];
       for (let i = 0; i < SHOWCASE_LINES.length; i++) {
         const ln = SHOWCASE_LINES[i];
         if (rem <= ln.length) {
-          curLine = i;
-          curCol = rem;
+          curLine = i; curCol = rem;
           const caret = `<span class="caret${blink ? '' : ' off'}"></span>`;
           htmlParts.push(`<div class="code-line active"><span class="ln">${i + 1}</span><span>${highlightSlice(ln, curCol)}${caret}</span></div>`);
           break;
         }
-        rem -= ln.length + 1;
-        curLine = i;
-        curCol = ln.length;
+        rem -= ln.length + 1; curLine = i; curCol = ln.length;
         htmlParts.push(`<div class="code-line"><span class="ln">${i + 1}</span><span>${highlightSlice(ln, ln.length)}</span></div>`);
       }
       codeEditor.innerHTML = htmlParts.join('');
@@ -573,7 +491,7 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       statusPos.innerHTML = `Ln ${curLine + 1}, Col ${curCol + 1} &nbsp;&nbsp; UTF-8 &nbsp;&nbsp; Python`;
     }
 
-    // Canvas rendering (DPR-aware, auto-fits mobile portrait & laptop landscape cleanly)
+    // Canvas setup
     const canvas = document.getElementById('asciiCanvas');
     const wrap = document.getElementById('canvasWrap');
     const ctx = canvas.getContext('2d');
@@ -590,20 +508,41 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
     new ResizeObserver(resize).observe(wrap);
     resize();
 
-    const INTRO = 5.0;
-    const DURATION = 12.0;
-    const TYPING_END = 10.6;
+    const INTRO = 4.2;
+    const DURATION = 12.6;
+    const TYPING_END = 11.2;
     let startTime = performance.now();
     let elapsed = 0;
     let paused = false;
+    let manualBlinkAt = -10;
+
+    function eyeOpennessAt(t) {
+      if (!DATA.hasClosed) return 1;
+      const openStart = INTRO + 0.1;
+      const openEnd = openStart + 1.15;
+      let op = 1;
+      if (t <= openStart) {
+        op = 0;
+      } else if (t < openEnd) {
+        const p = (t - openStart) / (openEnd - openStart);
+        op = p * p * (3 - 2 * p);
+      } else {
+        const b1 = Math.exp(-Math.pow((t - 8.0) / 0.14, 2));
+        const b2 = Math.exp(-Math.pow((t - 10.8) / 0.14, 2));
+        op = Math.max(0, Math.min(1, 1 - Math.max(b1, b2)));
+      }
+      // Manual blink trigger button
+      const mb = Math.exp(-Math.pow((t - manualBlinkAt) / 0.14, 2));
+      return Math.max(0, Math.min(1, op * (1 - mb)));
+    }
 
     function render(now) {
       if (!paused) {
         elapsed = (now - startTime) / 1000;
-        if (elapsed >= DURATION + 1.5) {
-          // Seamless auto-loop after holding completed frame briefly
+        if (elapsed >= DURATION + 1.2) {
           startTime = now;
           elapsed = 0;
+          manualBlinkAt = -10;
         }
       }
       const t = elapsed;
@@ -612,28 +551,23 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       ctx.fillStyle = '#050510';
       ctx.fillRect(0, 0, cssW, cssH);
 
-      const cols = DATA.cols;
-      const rows = DATA.rows;
-      const ramp = DATA.ramp;
-
-      // Measure monospace ratio and compute optimal font size so ENTIRE grid fits with zero crop
+      const cols = DATA.cols, rows = DATA.rows, ramp = DATA.ramp;
       const padX = Math.max(10, cssW * 0.03);
-      const padY = Math.max(10, cssH * 0.05);
+      const padYTop = Math.max(12, cssH * 0.05);
+      const padYBot = Math.max(52, cssH * 0.16);
       const availW = cssW - padX * 2;
-      const availH = cssH - padY * 2;
+      const availH = Math.max(60, cssH - padYTop - padYBot);
 
-      const charAspect = 0.60; // monospace width / height ratio
+      const charAspect = 0.60;
       const lineRatio = 1.05;
-      const maxFontByW = availW / (cols * charAspect);
-      const maxFontByH = availH / (rows * lineRatio);
-      const fontSize = Math.max(4, Math.min(maxFontByW, maxFontByH));
+      const fontSize = Math.max(3.6, Math.min(availW / (cols * charAspect), availH / (rows * lineRatio)));
       const cellW = fontSize * charAspect;
       const cellH = fontSize * lineRatio;
 
       const gridW = cols * cellW;
       const gridH = rows * cellH;
       const ox = (cssW - gridW) / 2;
-      const oy = (cssH - gridH) / 2;
+      const oy = padYTop + (availH - gridH) / 2;
 
       ctx.font = `600 ${fontSize.toFixed(2)}px "Menlo","Consolas","DejaVu Sans Mono",monospace`;
       ctx.textBaseline = 'top';
@@ -641,17 +575,17 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
 
       const prog = Math.min(1, t / INTRO);
       const progEased = 1 - Math.pow(1 - prog, 1.35);
-      const blinkCenter = 8.4;
-      const blink = t > INTRO + 0.5 ? 1 - 0.78 * Math.exp(-Math.pow((t - blinkCenter) / 0.17, 2)) : 1;
+      const globalOp = eyeOpennessAt(t);
 
-      const rgb = DATA.rgb;
-      const idx = DATA.idx;
-      const lum = DATA.lum;
+      const rgbO = DATA.rgbOpen, idxO = DATA.idxOpen, lumO = DATA.lumOpen;
+      const rgbC = DATA.rgbClosed, idxC = DATA.idxClosed;
+      const vig = DATA.vig, eyeBand = DATA.eyeBand;
+      const rampMax = ramp.length - 1;
 
       for (let r = 0; r < rows; r++) {
         const py = oy + r * cellH;
-        const dist = Math.abs(r - rows * 0.58) / Math.max(rows * 0.5, 1);
-        const blinkMap = blink < 0.99 ? Math.max(0.12, Math.min(1, blink + (1 - blink) * (dist * 0.35))) : 1;
+        const rrNorm = r / Math.max(rows - 1, 1);
+        const localOp = Math.max(0, Math.min(1, globalOp * 1.25 - (1 - rrNorm) * 0.25));
 
         for (let c = 0; c < cols; c++) {
           const i = r * cols + c;
@@ -660,29 +594,48 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
           const a = rawA >= 1 ? 1 : rawA * rawA * (3 - 2 * rawA);
 
           const spark = prog < 1 ? Math.exp(-Math.pow((progEased * 1.18 - order[i] - 0.06) / 0.045, 2)) : 0;
-          const wave = 1 + 0.04 * Math.sin(t * 1.7 + c * 0.09 - r * 0.14);
-          const twinkle = lum[i] > 224 ? 1 + 0.08 * Math.sin(t * 4.5 + c * 0.7) : 1;
-          const gain = wave * twinkle * blinkMap;
+          const wave = 1 + 0.035 * Math.sin(t * 1.6 + c * 0.08 - r * 0.12);
+          const irisLift = 1 + 0.08 * localOp * (eyeBand[i] / 255);
+          const twinkle = lumO[i] > 198 && localOp > 0.5 ? 1 + 0.09 * Math.sin(t * 4.2 + c * 0.6) : 1;
+          const vigK = vig[i] / 255;
+          const gain = wave * irisLift * twinkle * vigK;
 
           const base = i * 3;
-          const rr = Math.min(232, rgb[base] * gain + spark * 55) | 0;
-          const gg = Math.min(232, rgb[base + 1] * gain + spark * 45) | 0;
-          const bb = Math.min(232, rgb[base + 2] * gain + spark * 38) | 0;
+          let cr = rgbC[base] + (rgbO[base] - rgbC[base]) * localOp;
+          let cg = rgbC[base + 1] + (rgbO[base + 1] - rgbC[base + 1]) * localOp;
+          let cb = rgbC[base + 2] + (rgbO[base + 2] - rgbC[base + 2]) * localOp;
+          [cr, cg, cb] = applyTheme(cr, cg, cb);
 
-          // Subtle per-cell background halo bridges character gaps smoothly
+          const rr = Math.min(232, cr * gain + spark * 55) | 0;
+          const gg = Math.min(232, cg * gain + spark * 45) | 0;
+          const bb = Math.min(232, cb * gain + spark * 38) | 0;
+
           const cellX = ox + c * cellW;
-          const bgAlpha = 0.28 * a;
-          ctx.globalAlpha = bgAlpha;
+          ctx.globalAlpha = 0.28 * a;
           ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
           ctx.fillRect(cellX, py, cellW + 0.6, cellH + 0.6);
 
-          const ch = ramp[idx[i]];
+          const ci = Math.min(rampMax, Math.max(0, Math.round(idxC[i] + (idxO[i] - idxC[i]) * localOp)));
+          const ch = ramp[ci];
           if (ch === ' ') continue;
 
           ctx.globalAlpha = Math.min(1, a + spark * 0.12);
-          ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
           ctx.fillText(ch, cellX, py);
         }
+      }
+
+      // Subtle fade-in caption below eyes once opened
+      const capText = DATA.caption || 'Eyes of the Luck';
+      if (t > INTRO + 1.0) {
+        const rawCap = Math.min(1, (t - (INTRO + 1.0)) / 1.4);
+        const capA = rawCap * rawCap * (3 - 2 * rawCap) * 0.80;
+        const capSize = Math.max(10, Math.min(16, cssW * 0.024));
+        const spaced = capText.split('').join('  ');
+        ctx.globalAlpha = capA;
+        ctx.font = `500 ${capSize.toFixed(1)}px "Menlo","Consolas",monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = activeTheme === 'cyan' ? '#b8f0ff' : activeTheme === 'rose' ? '#ffd0dc' : activeTheme === 'mono' ? '#e4e6ec' : '#ebd0be';
+        ctx.fillText(spaced, cssW / 2, Math.min(cssH - 44, oy + gridH + Math.max(14, cssH * 0.04)));
       }
       ctx.globalAlpha = 1;
 
@@ -693,9 +646,14 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
 
     // Controls
     const stage = document.getElementById('stage');
+    document.getElementById('blinkBtn').addEventListener('click', () => {
+      manualBlinkAt = elapsed;
+    });
+
     document.getElementById('replayBtn').addEventListener('click', () => {
       startTime = performance.now();
       elapsed = 0;
+      manualBlinkAt = -10;
       paused = false;
       document.getElementById('pauseBtn').textContent = '⏸';
       lastCharsShown = -1;
@@ -707,10 +665,16 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       e.currentTarget.textContent = paused ? '▶' : '⏸';
     });
 
-    document.getElementById('layoutBtn').addEventListener('click', (e) => {
-      const eyesOnly = stage.classList.toggle('eyes-only');
-      e.currentTarget.innerHTML = eyesOnly ? '▣<span class="lbl-full"> Eyes</span>' : '▣<span class="lbl-full"> Split</span>';
+    document.getElementById('layoutBtn').addEventListener('click', () => {
+      stage.classList.toggle('eyes-only');
       setTimeout(resize, 20);
+    });
+
+    document.getElementById('saveBtn').addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.download = 'eyes-of-the-luck-ascii.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
     });
 
     document.getElementById('fsBtn').addEventListener('click', () => {
@@ -718,7 +682,15 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       else document.exitFullscreen?.();
     });
 
-    // Live upload any eye photo right in the browser
+    document.querySelectorAll('.t-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.t-pill').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeTheme = btn.dataset.theme;
+      });
+    });
+
+    // Live upload any eye photo directly in the browser
     const fileInput = document.getElementById('fileInput');
     document.getElementById('uploadBtn').addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', (e) => {
@@ -726,11 +698,10 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       if (!file) return;
       const img = new Image();
       img.onload = () => {
-        const cols = 152;
-        const rows = Math.max(14, Math.round(cols * (img.height / img.width) * 0.56));
+        const cols = 160;
+        const rows = Math.max(16, Math.round(cols * (img.height / img.width) * 0.56));
         const off = document.createElement('canvas');
-        off.width = cols;
-        off.height = rows;
+        off.width = cols; off.height = rows;
         const octx = off.getContext('2d');
         octx.drawImage(img, 0, 0, cols, rows);
         const px = octx.getImageData(0, 0, cols, rows).data;
@@ -751,26 +722,37 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
         const hi = sorted[Math.floor(sorted.length * 0.995)];
         const span = Math.max(hi - lo, 1);
 
-        const idx = [], rgb = [], lumOut = [];
+        const idx = [], rgb = [], lumOut = [], vig = [], eyeBand = [];
         const rampLen = DATA.ramp.length;
-        for (let i = 0; i < cols * rows; i++) {
-          const ln = Math.max(0, Math.min(1, (lums[i] - lo) / span));
-          const dens = Math.max(0, Math.min(1, 0.08 + 0.80 * Math.pow(ln, 1.05)));
-          idx.push(Math.min(rampLen - 1, Math.round(dens * (rampLen - 1))));
-          rgb.push(
-            Math.min(215, Math.round(bal[i * 3] * 1.08 + 3)),
-            Math.min(215, Math.round(bal[i * 3 + 1] * 1.08 + 3)),
-            Math.min(215, Math.round(bal[i * 3 + 2] * 1.08 + 3))
-          );
-          lumOut.push(Math.round(ln * 255));
+        for (let r = 0; r < rows; r++) {
+          const ny = (r - rows * 0.54) / Math.max(rows * 0.62, 1);
+          for (let c = 0; c < cols; c++) {
+            const i = r * cols + c;
+            const nx = (c - cols * 0.49) / Math.max(cols * 0.62, 1);
+            const v = Math.max(0.62, Math.min(1, 1 - 0.28 * Math.max(nx * nx + ny * ny - 0.35, 0)));
+            vig.push(Math.round(v * 255));
+            eyeBand.push(0);
+            const ln = Math.max(0, Math.min(1, (lums[i] - lo) / span));
+            const dens = Math.max(0, Math.min(1, 0.08 + 0.80 * Math.pow(ln, 1.05)));
+            idx.push(Math.min(rampLen - 1, Math.round(dens * (rampLen - 1))));
+            rgb.push(
+              Math.min(216, Math.round(bal[i * 3] * 1.09 + 3)),
+              Math.min(216, Math.round(bal[i * 3 + 1] * 1.09 + 3)),
+              Math.min(216, Math.round(bal[i * 3 + 2] * 1.09 + 3))
+            );
+            lumOut.push(Math.round(ln * 255));
+          }
         }
 
-        DATA = { cols, rows, ramp: DATA.ramp, seed: 7, idx, rgb, lum: lumOut };
+        const label = file.name.replace(/\.[^.]+$/, '');
+        DATA = {
+          cols, rows, ramp: DATA.ramp, seed: 7, title: label + ' — color ascii', caption: label,
+          hasClosed: false, idxOpen: idx, rgbOpen: rgb, lumOpen: lumOut,
+          idxClosed: idx, rgbClosed: rgb, vig, eyeBand
+        };
         initOrder();
-        document.getElementById('winTitle').textContent = file.name.replace(/\.[^.]+$/, '') + ' — color ascii';
-        startTime = performance.now();
-        elapsed = 0;
-        lastCharsShown = -1;
+        document.getElementById('winTitle').textContent = DATA.title;
+        startTime = performance.now(); elapsed = 0; lastCharsShown = -1;
         URL.revokeObjectURL(img.src);
       };
       img.src = URL.createObjectURL(file);
