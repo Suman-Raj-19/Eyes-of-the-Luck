@@ -170,6 +170,27 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
     }
     .theme-bar:hover { opacity: 1; }
 
+    .sound-prompt {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(20, 18, 28, 0.85);
+      border: 1px solid rgba(235, 200, 172, 0.42);
+      color: #f6e0cf;
+      font-size: 11.5px;
+      font-family: var(--ui);
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 4;
+      transition: opacity 0.25s ease, transform 0.2s ease;
+    }
+    .sound-prompt:hover { transform: translateX(-50%) scale(1.04); }
+    .sound-prompt.hidden { opacity: 0; pointer-events: none; }
+
     .t-pill {
       border: none;
       background: transparent;
@@ -302,6 +323,7 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
         </div>
         <div class="mac-title" id="winTitle">Eyes of the Luck — color ascii</div>
         <div class="controls">
+          <button class="btn" id="audioBtn" title="Toggle Ruposh audio">♪<span class="lbl-full"> Audio</span></button>
           <button class="btn" id="blinkBtn" title="Blink eyes now">◉<span class="lbl-full"> Blink</span></button>
           <button class="btn" id="replayBtn" title="Replay animation">↻</button>
           <button class="btn" id="saveBtn" title="Download PNG wallpaper">↓<span class="lbl-full"> PNG</span></button>
@@ -314,6 +336,7 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       </header>
       <div class="canvas-wrap" id="canvasWrap">
         <canvas id="asciiCanvas"></canvas>
+        <button class="sound-prompt" id="soundPrompt" type="button">♪ Tap to play with Ruposh</button>
         <div class="theme-bar" role="group" aria-label="Color themes">
           <button class="t-pill active" data-theme="golden">Golden</button>
           <button class="t-pill" data-theme="mono">Mono</button>
@@ -349,6 +372,8 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
     </section>
   </main>
 
+  <audio id="bgAudio" src="assets/ruposh.mp3" preload="auto" loop></audio>
+
   <script>
     let DATA = __ASCII_DATA_JSON__;
 
@@ -383,8 +408,9 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       '        p = (t - 4.3) / 1.1',
       '        return p * p * (3.0 - 2.0 * p)',
       '    b1 = np.exp(-((t - 8.0) / 0.14) ** 2)',
-      '    b2 = np.exp(-((t - 10.8) / 0.14) ** 2)',
-      '    return float(np.clip(1.0 - max(b1, b2), 0.0, 1.0))',
+      '    b2 = np.exp(-((t - 12.6) / 0.14) ** 2)',
+      '    b3 = np.exp(-((t - 17.2) / 0.14) ** 2)',
+      '    return float(np.clip(1.0 - max(b1, b2, b3), 0.0, 1.0))',
       '',
       'def blend_eyes(open_rgb, closed_rgb, openness):',
       '    return closed_rgb + (open_rgb - closed_rgb) * openness',
@@ -398,7 +424,7 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       '',
       'if __name__ == "__main__":',
       '    print("Rendering Eyes of the Luck...")',
-      '    # Mobile 9:16 + Laptop 16:9 (no audio)'
+      '    # Mobile 9:16 + Laptop 16:9 + Ruposh audio'
     ];
 
     function mulberry32(a) {
@@ -509,12 +535,68 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
     resize();
 
     const INTRO = 4.2;
-    const DURATION = 12.6;
-    const TYPING_END = 11.2;
+    const DURATION = 21.6;
+    const TYPING_END = 18.5;
     let startTime = performance.now();
     let elapsed = 0;
     let paused = false;
     let manualBlinkAt = -10;
+
+    // Synced Ruposh audio controller
+    const bgAudio = document.getElementById('bgAudio');
+    const audioBtn = document.getElementById('audioBtn');
+    const soundPrompt = document.getElementById('soundPrompt');
+    let audioEnabled = false;
+
+    function syncAudioTo(t) {
+      if (!bgAudio || !audioEnabled) return;
+      try {
+        if (Math.abs((bgAudio.currentTime || 0) - t) > 0.35) {
+          bgAudio.currentTime = Math.min(t, Math.max(0, (bgAudio.duration || DURATION) - 0.1));
+        }
+      } catch (_) {}
+    }
+
+    function enableAudio(reset = false) {
+      if (!bgAudio) return;
+      audioEnabled = true;
+      bgAudio.muted = false;
+      if (reset) {
+        try { bgAudio.currentTime = 0; } catch (_) {}
+        startTime = performance.now();
+        elapsed = 0;
+        lastCharsShown = -1;
+      } else {
+        syncAudioTo(elapsed);
+      }
+      bgAudio.play().then(() => {
+        soundPrompt.classList.add('hidden');
+        audioBtn.classList.add('active');
+        audioBtn.innerHTML = '♪<span class="lbl-full"> On</span>';
+      }).catch(() => {
+        // Autoplay blocked until direct gesture
+      });
+    }
+
+    // Attempt gentle autoplay; fall back gracefully to the tap prompt
+    bgAudio.play().then(() => {
+      audioEnabled = true;
+      soundPrompt.classList.add('hidden');
+      audioBtn.classList.add('active');
+      audioBtn.innerHTML = '♪<span class="lbl-full"> On</span>';
+    }).catch(() => {});
+
+    soundPrompt.addEventListener('click', () => enableAudio(true));
+    audioBtn.addEventListener('click', () => {
+      if (!audioEnabled || bgAudio.paused) {
+        enableAudio(false);
+      } else {
+        audioEnabled = false;
+        bgAudio.pause();
+        audioBtn.classList.remove('active');
+        audioBtn.innerHTML = '♪<span class="lbl-full"> Off</span>';
+      }
+    });
 
     function eyeOpennessAt(t) {
       if (!DATA.hasClosed) return 1;
@@ -528,8 +610,9 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
         op = p * p * (3 - 2 * p);
       } else {
         const b1 = Math.exp(-Math.pow((t - 8.0) / 0.14, 2));
-        const b2 = Math.exp(-Math.pow((t - 10.8) / 0.14, 2));
-        op = Math.max(0, Math.min(1, 1 - Math.max(b1, b2)));
+        const b2 = Math.exp(-Math.pow((t - 12.6) / 0.14, 2));
+        const b3 = Math.exp(-Math.pow((t - 17.2) / 0.14, 2));
+        op = Math.max(0, Math.min(1, 1 - Math.max(b1, b2, b3)));
       }
       // Manual blink trigger button
       const mb = Math.exp(-Math.pow((t - manualBlinkAt) / 0.14, 2));
@@ -538,11 +621,18 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
 
     function render(now) {
       if (!paused) {
-        elapsed = (now - startTime) / 1000;
-        if (elapsed >= DURATION + 1.2) {
-          startTime = now;
-          elapsed = 0;
-          manualBlinkAt = -10;
+        if (audioEnabled && bgAudio && !bgAudio.paused && !bgAudio.ended) {
+          elapsed = bgAudio.currentTime;
+          if (elapsed >= DURATION - 0.04) {
+            manualBlinkAt = -10;
+          }
+        } else {
+          elapsed = (now - startTime) / 1000;
+          if (elapsed >= DURATION) {
+            startTime = now;
+            elapsed = 0;
+            manualBlinkAt = -10;
+          }
         }
       }
       const t = elapsed;
@@ -657,11 +747,19 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
       paused = false;
       document.getElementById('pauseBtn').textContent = '⏸';
       lastCharsShown = -1;
+      if (audioEnabled && bgAudio) {
+        try { bgAudio.currentTime = 0; bgAudio.play().catch(() => {}); } catch (_) {}
+      }
     });
 
     document.getElementById('pauseBtn').addEventListener('click', (e) => {
       paused = !paused;
-      if (!paused) startTime = performance.now() - elapsed * 1000;
+      if (!paused) {
+        startTime = performance.now() - elapsed * 1000;
+        if (audioEnabled && bgAudio) bgAudio.play().catch(() => {});
+      } else {
+        if (bgAudio) bgAudio.pause();
+      }
       e.currentTarget.textContent = paused ? '▶' : '⏸';
     });
 

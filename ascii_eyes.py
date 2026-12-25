@@ -13,7 +13,7 @@ Features:
   - Exports both Mobile (9:16, 1080x1920) & Laptop (16:9, 1920x1080) MP4s
     plus dual-frame JSON for the responsive standalone index.html viewer.
 
-No audio/music is added (add later via ffmpeg -i video.mp4 -i audio.mp3 ...).
+No audio is required; pass --audio assets/ruposh.mp3 to mux synced music.
 Requirements: Python 3.9+, numpy, Pillow, ffmpeg (on PATH).
 """
 
@@ -53,7 +53,7 @@ VSC_STATUS = (0, 122, 204)
 VSC_GUTTER = (110, 118, 129)
 
 FPS = 30
-DURATION = 12.6
+DURATION = 21.6
 INTRO_SEC = 4.2
 COLS_DEFAULT = 188
 SEED = 7
@@ -110,10 +110,11 @@ def eye_openness(t):
     if t < 5.4:
         p = (t - 4.3) / 1.1
         return p * p * (3.0 - 2.0 * p)  # Open
-    # Natural blink #1 (t=8.0s) & #2 (t=10.8s)
+    # Natural blinks synced across Ruposh (21.6s)
     b1 = np.exp(-((t - 8.0) / 0.14) ** 2)
-    b2 = np.exp(-((t - 10.8) / 0.14) ** 2)
-    return float(np.clip(1.0 - max(b1, b2), 0.0, 1.0))
+    b2 = np.exp(-((t - 12.6) / 0.14) ** 2)
+    b3 = np.exp(-((t - 17.2) / 0.14) ** 2)
+    return float(np.clip(1.0 - max(b1, b2, b3), 0.0, 1.0))
 
 def blend_eyes(open_rgb, closed_rgb, openness):
     """Blend aligned eyelids smoothly frame-by-frame."""
@@ -129,7 +130,7 @@ def render_ascii(img_open, img_closed, t):
 
 if __name__ == "__main__":
     print("Rendering Eyes of the Luck...")
-    # Mobile 9:16 + Laptop 16:9 (no audio)
+    # Mobile 9:16 + Laptop 16:9 + Ruposh audio
 '''
 
 
@@ -270,11 +271,10 @@ def eye_openness_at(t: float, duration: float, intro: float) -> float:
         p = (t - open_start) / (open_end - open_start)
         return p * p * (3.0 - 2.0 * p)
 
-    b1_center = min(duration - 3.6, 8.0)
-    b2_center = min(duration - 1.5, 10.8)
-    b1 = math.exp(-((t - b1_center) / 0.14) ** 2)
-    b2 = math.exp(-((t - b2_center) / 0.14) ** 2)
-    return float(max(0.0, min(1.0, 1.0 - max(b1, b2))))
+    # Natural blinks spaced evenly across the song duration
+    blinks = [8.0, 12.6, 17.2] if duration >= 19.0 else [min(duration - 3.6, 8.0), min(duration - 1.5, 10.8)]
+    dip = max(math.exp(-((t - bc) / 0.14) ** 2) for bc in blinks)
+    return float(max(0.0, min(1.0, 1.0 - dip)))
 
 
 def render_ascii_panel(
@@ -572,17 +572,29 @@ class VSCodePanelRenderer:
 # ---------------------------------------------------------------------------
 # ffmpeg video writer
 # ---------------------------------------------------------------------------
-def open_ffmpeg_writer(out_path: Path, width: int, height: int, fps: int) -> subprocess.Popen:
+def open_ffmpeg_writer(
+    out_path: Path, width: int, height: int, fps: int,
+    audio_path: Optional[Path] = None, duration: float = DURATION,
+) -> subprocess.Popen:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         "ffmpeg", "-y", "-loglevel", "error",
         "-f", "rawvideo", "-vcodec", "rawvideo",
         "-s", f"{width}x{height}", "-pix_fmt", "rgb24",
         "-r", str(fps), "-i", "-",
-        "-c:v", "libx264", "-preset", "medium", "-crf", "18",
-        "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-        str(out_path),
     ]
+    if audio_path and audio_path.exists():
+        cmd += ["-i", str(audio_path)]
+    cmd += [
+        "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+        "-pix_fmt", "yuv420p",
+    ]
+    if audio_path and audio_path.exists():
+        cmd += [
+            "-c:a", "aac", "-b:a", "192k", "-ar", "44100",
+            "-shortest",
+        ]
+    cmd += ["-movflags", "+faststart", str(out_path)]
     return subprocess.Popen(cmd, stdin=subprocess.PIPE)
 
 
@@ -599,6 +611,7 @@ def render_layout_video(
     intro: float = INTRO_SEC,
     title: str = TITLE_DEFAULT,
     caption: str = CAPTION_DEFAULT,
+    audio_path: Optional[Path] = None,
 ) -> None:
     if layout == "mobile":
         W, H = 1080, 1920
@@ -654,7 +667,7 @@ def render_layout_video(
     vsc = VSCodePanelRenderer(*bot_box, code=SHOWCASE_CODE, code_font_size=code_font_size)
     total_frames = int(round(duration * fps))
     typing_end = max(intro + 2.0, duration - 1.2)
-    proc = open_ffmpeg_writer(out_path, W, H, fps)
+    proc = open_ffmpeg_writer(out_path, W, H, fps, audio_path=audio_path, duration=duration)
     print(f"[{layout}] Rendering {W}x{H} | grid={grid['cols']}x{grid['rows']} | font={ascii_font_size}px | {total_frames} frames...")
 
     closed_snap_f = int(round(intro * fps)) - 1      # Fully revealed closed eyes
@@ -735,8 +748,13 @@ def main() -> None:
     parser.add_argument("--intro", type=float, default=INTRO_SEC)
     parser.add_argument("--title", type=str, default=TITLE_DEFAULT)
     parser.add_argument("--caption", type=str, default=CAPTION_DEFAULT)
+    parser.add_argument("--audio", type=Path, default=Path("assets/ruposh.mp3"), help="Optional audio file to mux")
     parser.add_argument("--export-json", type=Path, default=None)
     args = parser.parse_args()
+
+    audio_path = args.audio if (args.audio and args.audio.exists()) else None
+    if audio_path:
+        print(f"[info] Muxing synced audio: {audio_path}")
 
     if not args.image.exists():
         print(f"Error: Image not found at {args.image}", file=sys.stderr)
@@ -763,7 +781,7 @@ def main() -> None:
             preview_open=args.outdir / "preview_mobile.png",
             preview_closed=args.outdir / "preview_mobile_closed.png",
             cols=args.cols, duration=args.duration, intro=args.intro,
-            title=args.title, caption=args.caption,
+            title=args.title, caption=args.caption, audio_path=audio_path,
         )
     if args.mode in ("both", "desktop"):
         render_layout_video(
@@ -771,7 +789,7 @@ def main() -> None:
             args.outdir / "ascii_eyes_desktop_16x9.mp4",
             preview_open=args.outdir / "preview_desktop.png",
             cols=args.cols, duration=args.duration, intro=args.intro,
-            title=args.title, caption=args.caption,
+            title=args.title, caption=args.caption, audio_path=audio_path,
         )
 
 
